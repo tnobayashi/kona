@@ -8,7 +8,7 @@ use kona_preimage::{
     errors::{PreimageOracleError, PreimageOracleResult},
 };
 use kona_proof::{Hint, errors::HintParsingError};
-use std::{collections::HashSet, hash::Hash, str::FromStr, sync::Arc, time::Duration};
+use std::{collections::HashSet, env, hash::Hash, str::FromStr, sync::Arc, time::Duration};
 use tokio::{sync::RwLock, time::timeout};
 use tracing::{debug, error, trace};
 
@@ -131,8 +131,13 @@ where
         // Drop the read lock before beginning the retry loop.
         drop(kv_lock);
 
-        // Use a loop to keep retrying the prefetch as long as the key is not found
-        timeout(Duration::from_secs(10), async {
+        // Use a loop to keep retrying the prefetch as long as the key is not found.
+        // Timeout is configurable via KONA_PREIMAGE_TIMEOUT env var (default: 10 seconds).
+        let timeout_secs: u64 = env::var("KONA_PREIMAGE_TIMEOUT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(10);
+        timeout(Duration::from_secs(timeout_secs), async {
             while preimage.is_none() {
                 if let Some(hint) = self.last_hint.read().await.as_ref() {
                     let value =
